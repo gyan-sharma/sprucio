@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sprucio</title>
+<style>
+  :root { color-scheme: light dark; --accent: #17694C; --bg: #f6f7f6; --card: #fff; --text: #1b1f1d; --muted: #5d6662; --line: #d9dedb; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #3fae84; --bg: #101312; --card: #181c1a; --text: #eef1ef; --muted: #9aa49f; --line: #2b312e; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; }
+  form { width: 100%; max-width: 360px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  button { margin-top: 14px; width: 100%; font: inherit; font-weight: 600; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: progress; }
+  #msg { min-height: 20px; margin: 10px 0 0; font-size: 13px; color: #c0392b; }
+</style>
+</head>
+<body>
+<form id="gate" autocomplete="on">
+  <h1>Sprucio</h1>
+  <p>This site is private. Enter the password to continue.</p>
+  <label for="pw">Password</label>
+  <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+  <button id="go" type="submit">Unlock</button>
+  <div id="msg" role="alert"></div>
+</form>
+<script>
+(() => {
+  const BASE = "/sprucio/", SALT = "1368a8f9ff2001775cef1af5133cdf26", ITER = 600000;
+  const form = document.getElementById("gate"), pw = document.getElementById("pw"),
+        go = document.getElementById("go"), msg = document.getElementById("msg");
+  const hex = (h) => new Uint8Array(h.match(/../g).map((b) => parseInt(b, 16)));
+  const db = () => new Promise((ok, fail) => {
+    const r = indexedDB.open("sprucio-gate", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("k");
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+  const store = async (mode, fn) => { const d = await db(); return new Promise((ok, fail) => {
+    const t = d.transaction("k", mode); const r = fn(t.objectStore("k"));
+    t.oncomplete = () => ok(r && r.result); t.onerror = () => fail(t.error); }); };
+
+  if (!("serviceWorker" in navigator) || !window.crypto || !crypto.subtle) {
+    msg.textContent = "This browser cannot open the site. Use a recent Safari, Chrome or Firefox outside private mode.";
+    go.disabled = true; return;
+  }
+
+  async function enter() {
+    const reg = await navigator.serviceWorker.register(BASE + "sw.js", { scope: BASE });
+    await navigator.serviceWorker.ready;
+    (reg.active || navigator.serviceWorker.controller)?.postMessage("key");
+    location.reload();
+  }
+
+  // A key from an earlier visit: the worker was not in charge of this load yet, so load again once.
+  store("readonly", (s) => s.get("key")).then((k) => {
+    if (k && sessionStorage.getItem("gate-retry") !== location.pathname) {
+      sessionStorage.setItem("gate-retry", location.pathname);
+      enter();
+    }
+  }).catch(() => {});
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    go.disabled = true; msg.textContent = ""; go.textContent = "Unlocking…";
+    try {
+      const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.value), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: hex(SALT), iterations: ITER, hash: "SHA-256" },
+        material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      const buf = new Uint8Array(await (await fetch(BASE + "index.html.enc", { cache: "no-cache" })).arrayBuffer());
+      await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
+      await store("readwrite", (s) => s.put(key, "key"));
+      sessionStorage.removeItem("gate-retry");
+      await enter();
+    } catch (err) {
+      msg.textContent = err && err.name === "OperationError" ? "Wrong password." : "Could not unlock. Try again.";
+      go.disabled = false; go.textContent = "Unlock"; pw.select();
+    }
+  });
+})();
+</script>
+</body>
+</html>
