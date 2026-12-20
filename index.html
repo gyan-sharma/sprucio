@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0e14">
+<title>Sprucio — a tiny live monitor in your terminal</title>
+<meta name="description" content="Sprucio is a tiny, zero-dependency terminal monitor: processor and memory load, and the ports that are listening. Run it with npx sprucio.">
+<link rel="canonical" href="https://gyan-sharma.github.io/sprucio/">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sprucio — a tiny live monitor in your terminal">
+<meta property="og:description" content="Processor and memory load, and the ports that are listening. Zero dependencies. Run it with npx sprucio.">
+<meta property="og:url" content="https://gyan-sharma.github.io/sprucio/">
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#111624; --line:#1e2638; --ink:#e7ecf5; --dim:#8b97ad;
+    --green:#6ee7a8; --yellow:#f2cd6b; --red:#f08a8a; --cyan:#6fd3e6; --accent:#7aa2ff;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"JetBrains Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:860px;margin:0 auto;padding:0 20px}
+  header.top{padding:22px 0}
+  .brand{display:inline-flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);font-size:18px}
+  .brand img{border-radius:7px}
+  main{padding:40px 0 20px}
+  h1{font-size:clamp(30px,6vw,46px);line-height:1.1;margin:0 0 14px;letter-spacing:-.02em}
+  .lede{font-size:clamp(17px,2.6vw,20px);color:var(--dim);margin:0 0 28px;max-width:620px}
+  .cmd{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-family:var(--mono);font-size:16px;max-width:360px}
+  .cmd .dollar{color:var(--dim)}
+  .cmd code{color:var(--ink)}
+  .cmd button{margin-left:auto;background:transparent;border:1px solid var(--line);color:var(--dim);border-radius:7px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .cmd button:hover{color:var(--ink);border-color:var(--accent)}
+  .quit{color:var(--dim);font-size:14px;margin:10px 2px 0}
+  /* Terminal demo */
+  .term{margin:34px 0;background:#070a10;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px -30px #000}
+  .term .bar{display:flex;align-items:center;gap:8px;padding:11px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .dot.r{background:#ef6a5f}.dot.y{background:#f3bd4e}.dot.g{background:#61c454}
+  .term .bar span{margin-left:8px;color:var(--dim);font-family:var(--mono);font-size:12px}
+  .screen{padding:18px 18px 20px;font-family:var(--mono);font-size:13.5px}
+  .screen .title{color:var(--cyan);font-weight:700}
+  .screen .title small{color:var(--dim);font-weight:400}
+  .row{display:flex;align-items:center;gap:12px;margin:8px 0}
+  .row .lbl{width:92px;color:var(--ink)}
+  .meter{flex:0 0 auto;width:min(46vw,300px);letter-spacing:1px;white-space:nowrap;overflow:hidden}
+  .pct{color:var(--ink);font-weight:600;width:48px;text-align:right}
+  .sub{color:var(--dim);margin:2px 0 14px 0}
+  .ports{margin-top:10px}
+  .ports .head{color:var(--dim)}
+  .ports .p{display:flex;gap:0;color:var(--ink)}
+  .ports .p span{display:inline-block}
+  .ports .port{width:70px}
+  .ports .proc{width:180px;color:var(--ink)}
+  .ports .net{color:var(--yellow)}
+  .ports .loc{color:var(--dim)}
+  .foot{color:var(--dim);margin-top:14px}
+  .demoTag{float:right;color:var(--dim);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+  /* feature cards */
+  .feats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:30px 0}
+  @media(max-width:620px){.feats{grid-template-columns:1fr}.ports .proc{width:120px}}
+  .feat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .feat h3{margin:0 0 6px;font-size:16px}
+  .feat p{margin:0;color:var(--dim);font-size:14.5px}
+  .note{color:var(--dim);font-size:14.5px;margin:26px 0}
+  footer{border-top:1px solid var(--line);margin-top:40px;padding:22px 0 40px;color:var(--dim);font-size:14px}
+  footer a{color:var(--dim)}
+  footer .links{display:flex;gap:18px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="./"><img src="icon.png" alt="" width="30" height="30">Sprucio</a></div></header>
+
+<main><div class="wrap">
+  <h1>A tiny live monitor,<br>right in your terminal.</h1>
+  <p class="lede">Processor and memory load, and the ports that are listening. Zero dependencies, nothing installed, nothing sent anywhere.</p>
+
+  <div class="cmd"><span class="dollar">$</span><code id="cmd">npx sprucio</code><button type="button" id="copy">Copy</button></div>
+  <p class="quit">Press <b>q</b> to quit. Needs Node 18+, on macOS or Linux.</p>
+
+  <div class="term" aria-hidden="true">
+    <div class="bar"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i><span>sprucio</span></div>
+    <div class="screen">
+      <div class="title">Sprucio <small>· a tiny live monitor</small><span class="demoTag">live demo · sample data</span></div>
+      <div style="height:12px"></div>
+      <div class="row"><span class="lbl">Processor</span><span class="meter" id="cpuBar"></span><span class="pct" id="cpuPct">0%</span></div>
+      <div class="row"><span class="lbl">Memory</span><span class="meter" id="memBar"></span><span class="pct" id="memPct">0%</span></div>
+      <div class="sub" id="memSub">— of — used · load — — —</div>
+      <div class="ports">
+        <div class="p head"><span class="port">PORT</span><span class="proc">PROCESS</span><span>REACHABLE</span></div>
+        <div id="portList"></div>
+      </div>
+      <div class="foot">Reads this machine only. Nothing leaves it.</div>
+    </div>
+  </div>
+
+  <div class="feats">
+    <div class="feat"><h3>Processor &amp; memory</h3><p>Live load for the processor and memory, with the amount in use and the system load average — straight from the OS, no probes.</p></div>
+    <div class="feat"><h3>Listening ports</h3><p>Every port that is listening, the process holding it, and whether it answers only this machine or the whole network.</p></div>
+  </div>
+
+  <p class="note">Sprucio reads your machine and sends nothing anywhere. It is a few hundred lines of plain Node with no dependencies — read it before you run it.</p>
+</div></main>
+
+<footer><div class="wrap"><div class="links">
+  <a href="https://www.npmjs.com/package/sprucio">npm</a>
+  <a href="https://github.com/gyan-sharma/sprucio">Source on GitHub</a>
+  <a href="https://github.com/gyan-sharma/sprucio/issues">Issues</a>
+</div></div></footer>
+
+<script>
+(function(){
+  var copy=document.getElementById('copy');
+  copy&&copy.addEventListener('click',function(){
+    navigator.clipboard&&navigator.clipboard.writeText('npx sprucio').then(function(){
+      copy.textContent='Copied';setTimeout(function(){copy.textContent='Copy'},1400);
+    });
+  });
+
+  // A small animated sample of what the tool shows. It is a demo: a browser cannot read your machine.
+  function bar(share,width){
+    var full=Math.round(Math.max(0,Math.min(1,share))*width);
+    var color=share>0.85?'var(--red)':share>0.6?'var(--yellow)':'var(--green)';
+    return '<span style="color:'+color+'">'+'█'.repeat(full)+'</span>'+
+           '<span style="color:var(--line)">'+'░'.repeat(width-full)+'</span>';
+  }
+  var sample=[
+    {port:3000,proc:'node',open:true},{port:5173,proc:'node',open:false},
+    {port:5432,proc:'postgres',open:false},{port:6379,proc:'redis-server',open:false},
+    {port:3306,proc:'mysqld',open:true},{port:11434,proc:'ollama',open:false}
+  ];
+  var pl=document.getElementById('portList');
+  pl.innerHTML=sample.map(function(r){
+    return '<div class="p"><span class="port">'+r.port+'</span><span class="proc">'+r.proc+'</span>'+
+      (r.open?'<span class="net">network</span>':'<span class="loc">this machine</span>')+'</div>';
+  }).join('');
+
+  var cpu=0.22, mem=0.63, W=30;
+  function tick(){
+    cpu=Math.max(0.05,Math.min(0.98,cpu+(Math.random()-0.5)*0.35));
+    mem=Math.max(0.4,Math.min(0.95,mem+(Math.random()-0.5)*0.06));
+    document.getElementById('cpuBar').innerHTML=bar(cpu,W);
+    document.getElementById('memBar').innerHTML=bar(mem,W);
+    document.getElementById('cpuPct').textContent=Math.round(cpu*100)+'%';
+    document.getElementById('memPct').textContent=Math.round(mem*100)+'%';
+    var tot=24, used=(mem*tot);
+    document.getElementById('memSub').textContent=used.toFixed(1)+' GB of '+tot+'.0 GB used · load '+
+      (cpu*8).toFixed(2)+'  '+(cpu*6).toFixed(2)+'  '+(cpu*5).toFixed(2);
+  }
+  tick();setInterval(tick,2000);
+})();
+</script>
+</body>
+</html>
